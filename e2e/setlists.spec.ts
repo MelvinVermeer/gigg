@@ -154,6 +154,7 @@ test.describe('member', () => {
     const event = new URL(page.url()).pathname
     await chooseNew(page)
     await addSong(page, 'Set 1', `Chart ${ts}`) // new songs, so other tests' files don't show up
+    await expect(songsIn(page, 0)).toHaveText([`Chart ${ts}`]) // creating it is async; typing on would be cleared
     await addSong(page, 'Set 1', `Plain ${ts}`)
     await expect(songsIn(page, 0)).toHaveText([`Chart ${ts}`, `Plain ${ts}`])
     await expect(page.getByRole('status')).toHaveText('Saved')
@@ -162,6 +163,8 @@ test.describe('member', () => {
     await page.getByLabel('Add files').setInputFiles({ name: 'chart.pdf', mimeType: 'application/pdf', buffer: onePagePdf() })
     await expect(page.getByRole('link', { name: 'chart.pdf', exact: true })).toBeVisible()
 
+    // Narrow enough that the chart (drawn full width) fits the screen; at 1280×720 it would scroll.
+    await page.setViewportSize({ width: 800, height: 900 })
     await page.goto(`${event}/lyrics`)
     const song = (name: string) => page.getByRole('article', { name })
     const view = (name: string) => page.getByRole('radio', { name, exact: true })
