@@ -24,8 +24,12 @@ test.describe('member', () => {
     await page.getByLabel('Add contact').fill('Sam Sound')
     await page.getByLabel('Add contact').press('Enter')
     await page.getByLabel('Phone for Sam Sound').fill('+31 6 1111 2222')
+    // After the first contact the search hides behind a + button.
+    await expect(page.getByText('Contact', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Add contact' }).click()
     await page.getByLabel('Add contact').fill('pat')
     await page.getByRole('option', { name: 'Pat Promoter' }).click()
+    await expect(page.getByText('Contacts', { exact: true })).toBeVisible()
     await page.getByLabel('Booking').selectOption('confirmed')
     await page.getByLabel('Payment').selectOption('free')
     await page.getByLabel('Fee').fill('dinner + drinks')

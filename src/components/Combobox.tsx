@@ -14,10 +14,11 @@ type Props = {
   /** Already filtered by the caller; a "+ new …" option goes last. */
   options: ComboOption[]
   className?: string
+  autoFocus?: boolean
 }
 
 /** A text box; typing opens the options below, tapping one or pressing Enter picks the highlighted one. */
-export function Combobox({ label, value, onValueChange, placeholder, options, className }: Props) {
+export function Combobox({ label, value, onValueChange, placeholder, options, className, autoFocus }: Props) {
   const [open, setOpen] = useState(false)
   return (
     <Command label={label} shouldFilter={false} className={cn('relative overflow-visible bg-transparent', className)}>
@@ -30,6 +31,7 @@ export function Combobox({ label, value, onValueChange, placeholder, options, cl
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         className="h-9 rounded-md border border-input px-3 text-base shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
       />
       {open && value.trim() && options.length > 0 && (
