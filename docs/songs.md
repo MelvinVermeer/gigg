@@ -1,6 +1,8 @@
 # Songs (repertoire)
 
-Fixed fields: title, duration, key, BPM, tuning/instrument changes, notes (markdown), lyrics (markdown), tags.
+Fixed fields: title, duration, key, BPM, tuning/instrument changes, notes (markdown), lyrics (markdown), tags (hidden in the form and on the song page for now, until there's a use; saving keeps a song's tags, and the CSV still has them).
+
+**My notes**: your own notes on a song (gear, effects, …), markdown, only ever shown to you. In the song form the notes box switches between *Band notes* and *My notes* (a segmented control; a dot marks the other one when it has text); both save with Save, so members only. On the song page under the notes, with “Only visible to you”, left out when empty. In setlists when ticked in your shown fields (see [setlists.md](setlists.md)). Not in the history, search or the song CSV.
 
 **Lyrics**: markdown like notes, line breaks kept as typed. Only on the song page (after notes, under a “Lyrics” heading, left out when empty) and in the song form; not in the songs list, search or the shown-fields grid. They do travel with setlists, for the lyrics show mode (see [setlists.md](setlists.md)).
 
