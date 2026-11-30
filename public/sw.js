@@ -10,6 +10,13 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', (e) => {
   const req = e.request
   const url = new URL(req.url)
+  // Song sheets for lyrics mode's PDF view: the page stores them under /api/files/:id, also when the
+  // server redirects to Blob storage (src/lib/sheet-cache.ts). Network as usual; offline, that copy.
+  // Range requests (audio seeking) are left to the browser.
+  if (req.method === 'GET' && url.origin === location.origin && url.pathname.startsWith('/api/files/') && !req.headers.has('range')) {
+    e.respondWith(fetch(req).catch(async (err) => (await caches.match(url.pathname)) ?? Promise.reject(err)))
+    return
+  }
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
   // Hashed build files never change: straight from the cache. Also keeps a cached start page working
   // after a deploy, when the server no longer has its old files.

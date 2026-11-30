@@ -10,7 +10,7 @@ export const Route = createFileRoute('/$band/setlists/$setlist/lyrics')({
 const bandRoute = getRouteApi('/$band')
 
 function Show() {
-  const { setlist, sets } = Route.useLoaderData()
+  const { setlist, sets, sheets } = Route.useLoaderData()
   const band = bandRoute.useLoaderData()
-  return <ShowMode title={setlist.name} sets={sets} lyrics back={(p) => <Link to="/$band/setlists/$setlist" params={{ band: band.slug, setlist: setlist.id }} {...p} />} />
+  return <ShowMode title={setlist.name} sets={sets} sheets={sheets} lyrics back={(p) => <Link to="/$band/setlists/$setlist" params={{ band: band.slug, setlist: setlist.id }} {...p} />} />
 }

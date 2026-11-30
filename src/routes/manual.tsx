@@ -43,6 +43,9 @@ const text: Record<Locale, { title: string; archived: (band: string) => string; 
         <P>
           <strong>Show mode</strong> shows the setlist full-screen in big type, one set per screen; swipe for the next. The screen stays on.{' '}
           <strong>Show mode (lyrics)</strong> shows one song per screen with its lyrics; swipe for the next song.{' '}
+          The <strong>PDF</strong> button switches to the PDFs and images attached to each song (a song without one shows its lyrics); with more than
+          one, pick it next to the title. Page-turner pedals scroll down through the PDF first, then go to the next song. Your phone remembers the choice,
+          and keeps the files for offline use.{' '}
           <strong>Print</strong> gives one A4 page per set for the stage floor.
         </P>
         <H>Offline</H>
@@ -101,6 +104,9 @@ const text: Record<Locale, { title: string; archived: (band: string) => string; 
         <P>
           <strong>Showmodus</strong> toont de setlist schermvullend in grote letters, één set per scherm; veeg voor de volgende. Het scherm blijft aan.{' '}
           <strong>Showmodus (songteksten)</strong> toont één nummer per scherm met de songtekst; veeg voor het volgende nummer.{' '}
+          De knop <strong>PDF</strong> schakelt naar de pdf's en afbeeldingen bij elk nummer (een nummer zonder toont de songtekst); zijn het er meer, kies
+          dan naast de titel. Bladerpedalen scrollen eerst door de pdf en gaan dan naar het volgende nummer. Je telefoon onthoudt de keuze en bewaart de
+          bestanden voor offline gebruik.{' '}
           <strong>Printen</strong> geeft één A4 per set voor op de vloer.
         </P>
         <H>Offline</H>

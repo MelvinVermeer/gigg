@@ -8,6 +8,7 @@ import { formatDuration } from '#/lib/duration'
 import { dicts, label, locales, localeOf } from '#/lib/i18n'
 import type { Dict } from '#/lib/i18n'
 import { slugify } from '#/lib/slug'
+import { sheetsBySong } from '#/lib/show-files'
 import { defaultShown, outputs } from '#/lib/song-fields'
 import { duplicateTarget, existingChoices, importFields, mergeSong, rowValues, withNoteLines } from '#/lib/song-csv'
 import type { Target } from '#/lib/song-csv'
@@ -1294,9 +1295,23 @@ async function songAudio(tx: Tx, bandId: string) {
   return audio
 }
 
-/** Everything the setlist builder needs besides the sets: repertoire, blocks and audio. */
+/** The band's PDFs and images per song id, first upload first: lyrics mode's PDF view (lib/show-files.ts). */
+async function songSheets(tx: Tx, bandId: string) {
+  const rows = await tx
+    .select({ songId: files.songId, eventId: files.eventId, id: files.id, name: files.name, contentType: files.contentType, createdAt: files.createdAt, archivedAt: files.archivedAt })
+    .from(files)
+    .where(and(eq(files.bandId, bandId), isNotNull(files.songId), isNull(files.archivedAt), or(like(files.contentType, 'application/pdf%'), like(files.contentType, 'image/%'))))
+  return sheetsBySong(rows)
+}
+
+/** Everything the setlist builder needs besides the sets: repertoire, blocks, audio and sheets. */
 async function builderData(tx: Tx, bandId: string) {
-  return { songs: await repertoire(tx, bandId), blocks: await readBlocks(tx, bandId, false), audio: await songAudio(tx, bandId) }
+  return {
+    songs: await repertoire(tx, bandId),
+    blocks: await readBlocks(tx, bandId, false),
+    audio: await songAudio(tx, bandId),
+    sheets: await songSheets(tx, bandId),
+  }
 }
 
 /** Standalone setlists (templates) an event can use. */

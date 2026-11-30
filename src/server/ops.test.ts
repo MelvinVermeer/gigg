@@ -243,6 +243,26 @@ describe('song fields', () => {
     const closer = all.find((s) => s.slug === 'closer')!
     expect(audio).toEqual({ [closer.id]: [{ id: demo.id, name: 'demo.mp3' }, { id: live.id, name: 'live.m4a' }] })
   })
+
+  it("setlists carry each song's PDFs and images, first upload first, for lyrics mode's PDF view", async () => {
+    const t = await testDb()
+    const file = (name: string, contentType: string, n: number, owner: { song?: string; event?: string } = { song: 'closer' }) =>
+      ({ name, contentType, sizeBytes: 10, blobPath: `00000000-0000-4000-8000-00000000000${n}`, ...owner })
+    const chart = await bandOps.addFile(t.db, t.member, t.band, file('chart.pdf', 'application/pdf', 1))
+    await bandOps.addFile(t.db, t.member, t.band, file('demo.mp3', 'audio/mpeg', 2))
+    const photo = await bandOps.addFile(t.db, t.member, t.band, file('photo.png', 'image/png', 3))
+    const gone = await bandOps.addFile(t.db, t.member, t.band, file('old.pdf', 'application/pdf', 4))
+    await bandOps.archiveFile(t.db, t.member, t.band, { id: gone.id })
+    await bandOps.addFile(t.db, t.member, t.band, file('stage.pdf', 'application/pdf', 5, { event: 'summer-party' }))
+    const { sheets, songs: all } = await bandOps.getSetlist(t.db, t.reader, t.band, { event: 'summer-party' })
+    const closer = all.find((s) => s.slug === 'closer')!
+    expect(sheets).toEqual({
+      [closer.id]: [
+        { id: chart.id, name: 'chart.pdf', contentType: 'application/pdf' },
+        { id: photo.id, name: 'photo.png', contentType: 'image/png' },
+      ],
+    })
+  })
 })
 
 describe('events', () => {

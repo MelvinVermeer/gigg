@@ -30,6 +30,27 @@ async function chooseNew(page: Page) {
 
 const songsIn = (page: Page, nth: number) => page.locator('section.set').nth(nth).locator('ol.song-list .title a')
 
+/** A valid one-page PDF with a filled rectangle. */
+function onePagePdf() {
+  const content = '0 0 1 rg 20 20 160 60 re f'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ]
+  let pdf = '%PDF-1.4\n'
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`
+    return at
+  })
+  const xref = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(pdf, 'latin1')
+}
+
 test.describe('member', () => {
   test.use(asMember)
 
@@ -125,6 +146,45 @@ test.describe('member', () => {
     await expect(page.getByRole('option', { name: `Add “Brand new ${ts}” as a new song` })).toHaveCount(0)
     await addSong(page, 'Set 2', `Brand new ${ts}`) // only match is "add as new", so Enter creates it
     await expect(songsIn(page, 1)).toHaveText(['Closer', 'Neon Harbour', `Brand new ${ts}`])
+  })
+
+  test('lyrics mode toggles to song PDFs; a song without one shows its lyrics', async ({ page }) => {
+    const ts = Date.now()
+    await newEvent(page, `PDF Show ${ts}`)
+    const event = new URL(page.url()).pathname
+    await chooseNew(page)
+    await addSong(page, 'Set 1', `Chart ${ts}`) // new songs, so other tests' files don't show up
+    await addSong(page, 'Set 1', `Plain ${ts}`)
+    await expect(songsIn(page, 0)).toHaveText([`Chart ${ts}`, `Plain ${ts}`])
+    await expect(page.getByRole('status')).toHaveText('Saved')
+
+    await page.goto(`/demo-band/songs/chart-${ts}`)
+    await page.getByLabel('Add files').setInputFiles({ name: 'chart.pdf', mimeType: 'application/pdf', buffer: onePagePdf() })
+    await expect(page.getByRole('link', { name: 'chart.pdf', exact: true })).toBeVisible()
+
+    await page.goto(`${event}/lyrics`)
+    const song = (name: string) => page.getByRole('article', { name })
+    const view = (name: string) => page.getByRole('radio', { name, exact: true })
+    await expect(song(`Chart ${ts}`)).toBeInViewport()
+    await expect(view('Lyrics')).toBeChecked()
+    await view('PDF').click()
+    await expect(view('PDF')).toBeChecked()
+    await expect(song(`Chart ${ts}`).getByRole('img', { name: 'chart.pdf 1/1' })).toBeVisible()
+
+    // A one-page chart fits the screen, so the pedal goes straight to the next song (focus is still on the switch).
+    await page.keyboard.press('ArrowRight')
+    await expect(song(`Plain ${ts}`)).toBeInViewport()
+    await expect(view('PDF')).toBeChecked()
+    await expect(song(`Plain ${ts}`)).toContainText('No PDF for this song')
+    await page.keyboard.press('ArrowLeft')
+    await expect(song(`Chart ${ts}`)).toBeInViewport()
+
+    // Remembered on this device; toggling back shows lyrics again.
+    await page.reload()
+    await expect(view('PDF')).toBeChecked()
+    await expect(song(`Chart ${ts}`).getByRole('img', { name: 'chart.pdf 1/1' })).toBeVisible()
+    await view('Lyrics').click()
+    await expect(song(`Chart ${ts}`).getByRole('img')).toHaveCount(0)
   })
 })
 
