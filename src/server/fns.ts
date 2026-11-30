@@ -13,7 +13,7 @@ import { db, schema } from './db'
 import { feedbackGoesPublic } from './github'
 import { letter, sendMail } from './mail'
 import { vapidPublicKey } from './push'
-import { answerByToken, archiveBand, availabilityByToken, bandOps, createBand, deleteBandForever, Forbidden, listAllBands, listFeedback, myBands, NotFound, setFeedbackDone } from './ops'
+import { addHoliday, answerByToken, archiveBand, availabilityByToken, bandOps, createBand, deleteBandForever, Forbidden, deleteHoliday, listAllBands, listFeedback, listHolidays, myBands, NotFound, setFeedbackDone } from './ops'
 import type { BandOpName, BandOps } from './ops'
 
 const authed = createMiddleware({ type: 'function' }).server(async ({ next }) => {
@@ -67,6 +67,21 @@ export const setNotifications = createServerFn({ method: 'POST' })
   .handler(async ({ context, data }) => {
     await db.update(schema.users).set({ notifyAsked: data.asked, notifyAdded: data.added }).where(eq(schema.users.id, context.userId))
   })
+
+/** Settings → You → Holidays: your own, account-wide. Bands only see that you're away (see ops onHoliday). */
+export const getHolidays = createServerFn({ method: 'GET' })
+  .middleware([authed])
+  .handler(({ context }) => listHolidays(db, context.userId))
+
+export const saveHoliday = createServerFn({ method: 'POST' })
+  .middleware([authed])
+  .validator((data: { startsOn: string; endsOn: string; note?: string }) => data)
+  .handler(({ context, data }) => addHoliday(db, context.userId, data))
+
+export const removeHoliday = createServerFn({ method: 'POST' })
+  .middleware([authed])
+  .validator((data: { id: string }) => data)
+  .handler(({ context, data }) => deleteHoliday(db, context.userId, data.id))
 
 const pushSubscription = z.object({
   endpoint: z.url({ protocol: /^https$/ }).max(2000),

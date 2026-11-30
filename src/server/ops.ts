@@ -1,7 +1,7 @@
 // Band data operations as plain functions: (db, userId, bandSlug, input) → result.
 // Server functions (fns.ts) are thin wrappers around these, so everything here is testable without HTTP.
 import { createHash, randomBytes } from 'node:crypto'
-import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { formatDuration } from '#/lib/duration'
@@ -34,6 +34,7 @@ import {
   events,
   feedback,
   files,
+  holidays,
   memberships,
   paymentStatus,
   role,
@@ -798,6 +799,16 @@ async function busyElsewhere(tx: Tx, bandId: string, date: string) {
   return rows.map((r) => r.id)
 }
 
+/** Ids of this band's people on holiday on `date`. Only the ids: the note stays private. */
+async function onHoliday(tx: Tx, bandId: string, date: string) {
+  const rows = await tx
+    .selectDistinct({ id: holidays.userId })
+    .from(holidays)
+    .innerJoin(memberships, and(eq(memberships.userId, holidays.userId), eq(memberships.bandId, bandId), isNull(memberships.archivedAt)))
+    .where(and(lte(holidays.startsOn, date), gte(holidays.endsOn, date)))
+  return rows.map((r) => r.id)
+}
+
 const eventOps = {
   /**
    * Upcoming (today and later, soonest first), past (latest first) or archived: every status and everyone's,
@@ -842,8 +853,11 @@ const eventOps = {
         .orderBy(when === 'upcoming' ? asc(events.date) : desc(events.date), asc(events.title)),
   ),
 
-  /** This band's people who play elsewhere on `date` (see busyElsewhere), for the conflict warning. */
-  getBusyElsewhere: bandOp('reader', z.object({ date: z.iso.date() }), ({ tx, bandId }, { date }) => busyElsewhere(tx, bandId, date)),
+  /** This band's people who play elsewhere (see busyElsewhere) or are on holiday on `date`, for the conflict warnings. */
+  getBusyElsewhere: bandOp('reader', z.object({ date: z.iso.date() }), async ({ tx, bandId }, { date }) => ({
+    elsewhere: await busyElsewhere(tx, bandId, date),
+    away: await onHoliday(tx, bandId, date),
+  })),
 
   /** An event with its venue and contacts. An old slug returns `{ moved: true, slug }` instead. */
   getEvent: bandOp('reader', bySlug, async ({ tx, bandId }, { slug }) => {
@@ -883,6 +897,7 @@ const eventOps = {
       standards: await standardSetlists(tx, bandId),
       files: await filesOf(tx, 'event', row.event.id),
       busyElsewhere: await busyElsewhere(tx, bandId, row.event.date),
+      away: await onHoliday(tx, bandId, row.event.date),
     }
   }),
 
@@ -2044,6 +2059,39 @@ export function calendarByToken(db: Db, token: string) {
       .orderBy(asc(events.date))
     return { band, events: rows }
   })
+}
+
+// Holidays -------------------------------------------------------------------
+// Per person, not per band: Settings → You. Bands only learn who is away on a date (onHoliday).
+
+/** Your holidays that aren't over yet, soonest first. */
+export function listHolidays(db: Db, userId: string) {
+  return db
+    .select({ id: holidays.id, startsOn: holidays.startsOn, endsOn: holidays.endsOn, note: holidays.note })
+    .from(holidays)
+    .where(and(eq(holidays.userId, userId), gte(holidays.endsOn, sql`current_date`)))
+    .orderBy(asc(holidays.startsOn), asc(holidays.endsOn))
+}
+
+const holidayInput = z.object({ startsOn: z.iso.date(), endsOn: z.iso.date(), note: optText(100) })
+
+export async function addHoliday(db: Db, userId: string, rawInput: z.input<typeof holidayInput>) {
+  const input = holidayInput.parse(rawInput)
+  if (input.endsOn < input.startsOn) throw new Error('holidayRange')
+  // ponytail: "today" is the database's date (UTC), like listEvents.
+  const { rows } = (await db.execute(sql`select current_date::text as today`)) as unknown as { rows: { today: string }[] }
+  if (input.endsOn < rows[0].today) throw new Error('holidayPast')
+  const [row] = await db.insert(holidays).values({ userId, ...input }).returning({ id: holidays.id })
+  return row
+}
+
+/** Gone for good. Only your own: someone else's id is NotFound. */
+export async function deleteHoliday(db: Db, userId: string, id: string) {
+  const [row] = await db
+    .delete(holidays)
+    .where(and(eq(holidays.id, z.uuid().parse(id)), eq(holidays.userId, userId)))
+    .returning({ id: holidays.id })
+  if (!row) throw new NotFound()
 }
 
 // All band operations ------------------------------------------------------

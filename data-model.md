@@ -17,7 +17,7 @@ Source of truth: [`src/server/db/schema.ts`](src/server/db/schema.ts) (app table
 
 Tables: `bands`, `memberships`, `slug_redirects`, `songs`, `venues`, `contacts`, `events`,
 `event_contacts`, `setlists`, `sets`, `set_items`, `blocks`, `block_songs`, `files`, `feedback`,
-`event_people`, `availability_requests` / `availability_responses` (legacy, read only), `calendar_feeds`, `push_subscriptions`, `song_fields`, `shown_fields`, `changes`.
+`event_people`, `holidays`, `availability_requests` / `availability_responses` (legacy, read only), `calendar_feeds`, `push_subscriptions`, `song_fields`, `shown_fields`, `changes`.
 
 Decisions made while building:
 - **Child tables have `band_id` too** (`sets`, `set_items`, `event_contacts`, `block_songs`), so every audit entry has a band and every query can filter on band.
@@ -29,6 +29,7 @@ Decisions made while building:
 - **Shown fields**: `shown_fields` is one row per person per band with `fields` jsonb `{ page, show, print, excel }` → field keys (`key`, `bpm`, `tuning`, `durationSec`, `notes` or a custom field id). No row = defaults (`src/lib/song-fields.ts`). Not audited: a personal view setting. `getBand` returns the active fields and your shown fields, so every band page has them (and offline too).
 - **Get to know gigg**: `memberships.onboarding_hidden_at` (Hide / "All set", per band) and `users.onboarding_seen` (personal item keys ticked, shared across bands). Personal view state: the audit trigger skips updates that change only these (migration 0018). Band items are counted in `getBand`.
 - **Push**: `push_subscriptions` holds one row per signed-up device (Web Push endpoint + keys), unique by endpoint. Removed on logout and when the push service says it's gone (404/410). Not audited: per device, not band data.
+- **Holidays**: `holidays` is per person, not per band (`user_id`, `starts_on`, `ends_on` inclusive, private `note`; a check keeps the end on or after the start). Bands see only who is away on a date: members of the band (not archived) with a holiday covering it. Deleting removes the row. Not audited: personal, not band data.
 - `users` comes from Better Auth, plus `locale` (`en` | `nl`, the user's language) and `notify_asked` / `notify_added` (push choices, default off); `additionalField`s in auth.ts. Anonymisation (`anonymised_at`) is added when member removal is built.
 
 ## Hidden settings

@@ -1,8 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { bands, changes, contacts, eventPeople, events, memberships, pushSubscriptions, setlists, songs, users, venues } from './db/schema'
+import { bands, changes, contacts, eventPeople, events, holidays, memberships, pushSubscriptions, setlists, songs, users, venues } from './db/schema'
 import { pushMessages } from './push'
-import { answerByToken, archiveBand, availabilityByToken, bandOps, calendarByToken, createBand, createSignupBand, deleteBandForever, fileForDownload, Forbidden, listAllBands, listFeedback, myBands, NotFound, setFeedbackDone, slugify } from './ops'
+import { addHoliday, answerByToken, archiveBand, availabilityByToken, bandOps, calendarByToken, createBand, createSignupBand, deleteBandForever, deleteHoliday, fileForDownload, Forbidden, listAllBands, listFeedback, listHolidays, myBands, NotFound, setFeedbackDone, slugify } from './ops'
 import type { BandOpName } from './ops'
 import { testDb } from './test-db'
 
@@ -705,7 +705,7 @@ describe('audit trail', () => {
 
   it('is attached to every table except auth internals', async () => {
     const t = await testDb()
-    const notAudited = ['changes', 'sessions', 'accounts', 'verifications', 'passkeys', 'calendar_feeds', 'shown_fields', 'push_subscriptions'] // feeds: history would show the secret token; shown fields, push devices: personal, not band data
+    const notAudited = ['changes', 'sessions', 'accounts', 'verifications', 'passkeys', 'calendar_feeds', 'shown_fields', 'push_subscriptions', 'holidays'] // feeds: history would show the secret token; shown fields, push devices, holidays: personal, not band data
     const { rows } = (await t.db.execute(sql`
       select table_name from information_schema.tables
       where table_schema = 'public' and table_type = 'BASE TABLE'
@@ -1204,13 +1204,13 @@ describe('other-band conflicts', () => {
     const t = await testDb()
     const other = await createBand(t.db, { name: 'Other', email: 'member@example.com' })
     const date = '2026-11-20'
-    const busy = () => bandOps.getBusyElsewhere(t.db, t.reader, t.band, { date })
+    const busy = async () => (await bandOps.getBusyElsewhere(t.db, t.reader, t.band, { date })).elsewhere
     expect(await busy()).toEqual([])
     const ev = await bandOps.createEvent(t.db, t.member, other.slug, { title: 'Elsewhere', date, people: [t.member] })
     expect(await busy()).toEqual([t.member])
     // The band's own events and other dates don't count.
     await bandOps.createEvent(t.db, t.member, t.band, { title: 'Here', date, people: [t.reader] })
-    expect(await bandOps.getBusyElsewhere(t.db, t.reader, t.band, { date: '2026-11-21' })).toEqual([])
+    expect((await bandOps.getBusyElsewhere(t.db, t.reader, t.band, { date: '2026-11-21' })).elsewhere).toEqual([])
     expect(await busy()).toEqual([t.member])
     const { busyElsewhere } = (await bandOps.getEvent(t.db, t.reader, t.band, { slug: 'here' })) as { busyElsewhere: string[] }
     expect(busyElsewhere).toEqual([t.member])
@@ -1220,5 +1220,41 @@ describe('other-band conflicts', () => {
     expect(await busy()).toEqual([t.member])
     await t.db.update(events).set({ bookingStatus: 'cancelled' }).where(eq(events.slug, ev.slug))
     expect(await busy()).toEqual([])
+  })
+})
+
+describe('holidays', () => {
+  it('flags this band\'s people on holiday that day (both ends count), only while they are in the band', async () => {
+    const t = await testDb()
+    await addHoliday(t.db, t.reader, { startsOn: '2099-07-01', endsOn: '2099-07-14', note: 'Spain' })
+    const away = async (date: string) => (await bandOps.getBusyElsewhere(t.db, t.member, t.band, { date })).away
+    expect(await away('2099-06-30')).toEqual([])
+    expect(await away('2099-07-01')).toEqual([t.reader])
+    expect(await away('2099-07-14')).toEqual([t.reader])
+    expect(await away('2099-07-15')).toEqual([])
+    await bandOps.createEvent(t.db, t.member, t.band, { title: 'Summer', date: '2099-07-05' })
+    expect(await bandOps.getEvent(t.db, t.member, t.band, { slug: 'summer' })).toMatchObject({ away: [t.reader] })
+    // Someone else's band doesn't see it.
+    const other = await createBand(t.db, { name: 'Other', email: 'member@example.com' })
+    expect((await bandOps.getBusyElsewhere(t.db, t.member, other.slug, { date: '2099-07-05' })).away).toEqual([])
+    await t.db.update(memberships).set({ archivedAt: new Date() }).where(eq(memberships.userId, t.reader))
+    expect(await away('2099-07-05')).toEqual([])
+  })
+
+  it('lists your upcoming ones, refuses bad ranges and past ones, deletes only your own', async () => {
+    const t = await testDb()
+    await addHoliday(t.db, t.reader, { startsOn: '2099-08-01', endsOn: '2099-08-02', note: '  ' })
+    const { id } = await addHoliday(t.db, t.reader, { startsOn: '2099-07-01', endsOn: '2099-07-01' })
+    await t.db.insert(holidays).values({ userId: t.reader, startsOn: '2000-01-01', endsOn: '2000-01-02' }) // over: not listed
+    expect(await listHolidays(t.db, t.reader)).toMatchObject([
+      { id, startsOn: '2099-07-01', endsOn: '2099-07-01', note: null },
+      { startsOn: '2099-08-01', note: null },
+    ])
+    expect(await listHolidays(t.db, t.member)).toEqual([])
+    await expect(addHoliday(t.db, t.reader, { startsOn: '2099-07-02', endsOn: '2099-07-01' })).rejects.toThrow('holidayRange')
+    await expect(addHoliday(t.db, t.reader, { startsOn: '2000-07-01', endsOn: '2000-07-02' })).rejects.toThrow('holidayPast')
+    await expect(deleteHoliday(t.db, t.member, id)).rejects.toBeInstanceOf(NotFound)
+    await deleteHoliday(t.db, t.reader, id)
+    expect(await listHolidays(t.db, t.reader)).toHaveLength(1)
   })
 })
