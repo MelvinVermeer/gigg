@@ -960,6 +960,24 @@ describe('members', () => {
     expect(lines.slice(0, 3)).toEqual(['Removed member “new@example.com”', 'Changed “new@example.com” from reader to member', 'Added reader “new@example.com”'])
   })
 
+  it('marks core people (members or readers) for new events; removing clears it; shows in the history', async () => {
+    const t = await testDb()
+    const core = async () => (await bandOps.eventFormData(t.db, t.member, t.band, {})).people.filter((p) => p.core).map((p) => p.email)
+    expect(await core()).toEqual([])
+    await bandOps.setCore(t.db, t.member, t.band, { email: 'reader@example.com', core: true })
+    expect(await core()).toEqual(['reader@example.com'])
+    expect((await bandOps.listMembers(t.db, t.member, t.band, {})).find((m) => m.email === 'reader@example.com')?.core).toBe(true)
+    await bandOps.setCore(t.db, t.member, t.band, { email: 'reader@example.com', core: false })
+    const lines = (await bandOps.listChanges(t.db, t.reader, t.band, {})).flatMap((s) => s.lines)
+    expect(lines.slice(0, 2)).toEqual(['“Dev Reader” is no longer added to new events by default', '“Dev Reader” is now added to new events by default'])
+
+    await bandOps.setCore(t.db, t.member, t.band, { email: 'reader@example.com', core: true })
+    await bandOps.removeMember(t.db, t.member, t.band, { email: 'reader@example.com' })
+    await bandOps.inviteMember(t.db, t.member, t.band, { email: 'reader@example.com', role: 'reader' })
+    expect(await core()).toEqual([])
+    await expect(bandOps.setCore(t.db, t.member, t.band, { email: 'nobody@example.com', core: true })).rejects.toBeInstanceOf(NotFound)
+  })
+
   it('refuses bad emails and removing yourself', async () => {
     const t = await testDb()
     await expect(bandOps.inviteMember(t.db, t.member, t.band, { email: 'nope', role: 'reader' })).rejects.toThrow()

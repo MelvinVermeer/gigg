@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
   date,
   index,
@@ -47,6 +48,8 @@ export const memberships = pgTable(
     bandId: bandId(),
     userId: uuid('user_id').notNull().references(() => users.id),
     role: role('role').notNull(),
+    // Core: ticked as a participant on new events by default.
+    core: boolean('core').notNull().default(false),
     createdAt: createdAt(),
     archivedAt: archivedAt(),
     // "Get to know gigg" hidden (Hide, or the "All set" end). Personal view state: the audit trigger skips it.

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { asMember, asReader, signIn } from './helpers'
+import { asMember, asReader, lastLinkFor, signIn } from './helpers'
 
 test.describe('member', () => {
   test.use(asMember)
@@ -178,4 +178,32 @@ test.describe('notifications', () => {
     await page.reload()
     await expect(asked).not.toBeChecked()
   })
+})
+
+test('core people (starred in Members) start ticked on a new event', async ({ page }) => {
+  // Its own band: starring someone in the shared demo band would change other tests' new-event forms.
+  const stamp = Date.now()
+  const email = `core-${stamp}@example.com`
+  await page.goto('/signup')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Band name').fill(`Core ${stamp}`)
+  await page.getByRole('button', { name: 'Email me a link' }).click()
+  await expect(page.getByRole('status')).toContainText('Check your email')
+  await page.goto(await lastLinkFor(email))
+  await page.getByRole('button', { name: "I'll configure later via settings" }).click()
+  const band = new URL(page.url()).pathname.split('/')[1]
+
+  await page.goto(`/${band}/settings`)
+  const invitee = `drummer-${stamp}@example.com`
+  await page.getByLabel('Invite by email').fill(invitee)
+  await page.getByLabel('Role').selectOption('reader')
+  await page.getByRole('button', { name: 'Invite' }).click()
+  await page.getByRole('button', { name: `Add ${invitee} to new events by default` }).click()
+  await expect(page.getByRole('button', { name: `Stop adding ${invitee} to new events by default` })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.goto(`/${band}/events/new`)
+  await page.getByRole('button', { name: /^1 participant/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Participants' })
+  await expect(dialog.getByRole('checkbox', { name: new RegExp(invitee) })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: new RegExp(email) })).not.toBeChecked()
 })
