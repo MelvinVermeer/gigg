@@ -82,21 +82,25 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
   const [startTime, setStartTime] = useState(initial.startTime?.slice(0, 5) ?? '')
   const [endTime, setEndTime] = useState(initial.endTime?.slice(0, 5) ?? '')
   const [people, setPeople] = useState(() => new Set<string>())
-  // Band people with an event in another band on this date. Offline it just stays empty.
-  const [elsewhere, setElsewhere] = useState<string[]>([])
+  // Band people with an event in another band, or on holiday, on this date. Offline they just stay empty.
+  const [busyIds, setBusyIds] = useState<{ elsewhere: string[]; away: string[] }>({ elsewhere: [], away: [] })
+  const { elsewhere, away } = busyIds
   useEffect(() => {
-    setElsewhere([])
+    setBusyIds({ elsewhere: [], away: [] })
     if (!date) return
     let live = true
-    bandOp('getBusyElsewhere', band, { date }).then((ids) => live && setElsewhere(ids), () => {})
+    bandOp('getBusyElsewhere', band, { date }).then((ids) => live && setBusyIds(ids), () => {})
     return () => void (live = false)
   }, [band, date])
   const onEvent = withParticipants ? people : new Set(participants)
-  const busyNames = data.people.filter((p) => onEvent.has(p.id) && elsewhere.includes(p.id)).map((p) => p.name || p.email)
-  const busyNote = busyNames.length > 0 && (
-    <p role="status" className={`${withParticipants ? '' : '-mt-3 '}text-sm text-amber-700 dark:text-amber-400`}>
-      {t.eventForm.busyElsewhere(busyNames)}
-    </p>
+  const namesIn = (ids: string[]) => data.people.filter((p) => onEvent.has(p.id) && ids.includes(p.id)).map((p) => p.name || p.email)
+  const busyNames = namesIn(elsewhere)
+  const awayNames = namesIn(away)
+  const busyNote = (busyNames.length > 0 || awayNames.length > 0) && (
+    <div role="status" className={`${withParticipants ? '' : '-mt-3 '}grid gap-1 text-sm text-amber-700 dark:text-amber-400`}>
+      {busyNames.length > 0 && <p>{t.eventForm.busyElsewhere(busyNames)}</p>}
+      {awayNames.length > 0 && <p>{t.eventForm.away(awayNames)}</p>}
+    </div>
   )
   const [tags, setTags] = useState(initial.tags ?? [])
   const [tagText, setTagText] = useState('')
@@ -303,6 +307,7 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
               people={data.people}
               chosen={people}
               elsewhere={elsewhere}
+              away={away}
               canEdit
               onChange={async (ids, on) =>
                 setPeople((s) => new Set(on ? [...s, ...ids] : [...s].filter((id) => !ids.includes(id))))

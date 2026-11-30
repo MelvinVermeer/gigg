@@ -32,7 +32,7 @@ export const Route = createFileRoute('/$band/events/$event/')({
 const bandRoute = getRouteApi('/$band')
 
 function Event() {
-  const { event, venue, contacts, setlist, standardName, standards, files, availability, bandPeople, busyElsewhere } = Route.useLoaderData()
+  const { event, venue, contacts, setlist, standardName, standards, files, availability, bandPeople, busyElsewhere, away } = Route.useLoaderData()
   const band = bandRoute.useLoaderData()
   const params = { band: band.slug, event: event.slug }
   const canEdit = useCanEdit()
@@ -92,7 +92,7 @@ function Event() {
             )}
             <dt className="text-muted-foreground">{t.participants.title}</dt>
             <dd>
-              <EventParticipants band={band.slug} event={event.slug} people={bandPeople} availability={availability} busy={busyElsewhere} canEdit={canEdit && !event.archivedAt} />
+              <EventParticipants band={band.slug} event={event.slug} people={bandPeople} availability={availability} busy={busyElsewhere} away={away} canEdit={canEdit && !event.archivedAt} />
             </dd>
             <dt className="text-muted-foreground">{t.events.booking}</dt>
             <dd>
@@ -143,6 +143,7 @@ function EventParticipants({
   people,
   availability,
   busy,
+  away,
   canEdit,
 }: {
   band: string
@@ -150,6 +151,7 @@ function EventParticipants({
   people: { id: string; name: string; email: string; role: string }[]
   availability: { closed: boolean; people: { userId: string; asked: boolean; stale: boolean; answer: 'yes' | 'maybe' | 'no' | null; note: string | null }[] }
   busy: string[]
+  away: string[]
   canEdit: boolean
 }) {
   const router = useRouter()
@@ -169,6 +171,7 @@ function EventParticipants({
       states={states}
       closed={availability.closed}
       elsewhere={busy}
+      away={away}
       canEdit={canEdit}
       onChange={async (ids, on) => {
         const next = on ? [...new Set([...chosen, ...ids])] : [...chosen].filter((id) => !ids.includes(id))

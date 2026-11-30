@@ -219,6 +219,21 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
   createdAt: createdAt(),
 })
 
+// Personal holidays: whole days, both ends inclusive. Per person, so every band they're in sees them;
+// the note is private. Not audited: personal, not band data.
+export const holidays = pgTable(
+  'holidays',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    startsOn: date('starts_on').notNull(),
+    endsOn: date('ends_on').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('holidays_user').on(t.userId, t.endsOn), check('holidays_range', sql`${t.endsOn} >= ${t.startsOn}`)],
+)
+
 // Availability ------------------------------------------------------------
 
 export const availabilityAnswer = pgEnum('availability_answer', ['yes', 'no', 'maybe'])

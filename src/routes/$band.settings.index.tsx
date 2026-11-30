@@ -11,9 +11,10 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Input } from '#/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import { Separator } from '#/components/ui/separator'
-import { bandOp, getNotifications, inviteMember, setLocale } from '#/server/fns'
+import { bandOp, getHolidays, getNotifications, inviteMember, setLocale } from '#/server/fns'
 import { InstallButton } from '#/components/InstallApp'
 import { NotificationSettings } from '#/components/NotificationSettings'
+import { HolidaySettings } from '#/components/HolidaySettings'
 import { currentTheme, setTheme } from '#/lib/theme'
 import type { Theme } from '#/lib/theme'
 import { dicts, errorText, locales, useT } from '#/lib/i18n'
@@ -29,6 +30,7 @@ export const Route = createFileRoute('/$band/settings/')({
     feed: await bandOp('calendarFeed', params.band, {}),
     songFields: await bandOp('listSongFields', params.band, {}),
     notifications: await getNotifications(),
+    holidays: await getHolidays(),
   }),
   component: Settings,
 })
@@ -42,7 +44,7 @@ const themes = [
 ] as const
 
 function Settings() {
-  const { members, feed, songFields, notifications } = Route.useLoaderData()
+  const { members, feed, songFields, notifications, holidays } = Route.useLoaderData()
   const router = useRouter()
   const { user: me, locale } = rootRoute.useLoaderData()
   const t = useT()
@@ -265,6 +267,8 @@ function Settings() {
                     ))}
                   </NativeSelect>
                 </Field>
+                <Separator />
+                <HolidaySettings holidays={holidays} />
                 <Separator />
                 <NotificationSettings initial={notifications} publicKey={notifications.publicKey} />
                 <InstallButton />

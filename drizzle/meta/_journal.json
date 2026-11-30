@@ -134,6 +134,13 @@
       "when": 1795442133179,
       "tag": "0018_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796036619553,
+      "tag": "0019_holidays",
+      "breakpoints": true
     }
   ]
 }
