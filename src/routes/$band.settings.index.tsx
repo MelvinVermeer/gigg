@@ -2,7 +2,7 @@ import { Link, createFileRoute, getRouteApi, useRouter } from '@tanstack/react-r
 import { useEffect, useRef, useState } from 'react'
 import { authClient } from '#/lib/auth-client'
 import { deviceName } from '#/lib/device-name'
-import { Check, ChevronDown, KeyRound, Monitor, Moon, Plus, Sun, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, KeyRound, Monitor, Moon, Plus, Star, Sun, Trash2 } from 'lucide-react'
 import { RadioGroup } from 'radix-ui'
 import { Field } from '#/components/Field'
 import { Badge } from '#/components/ui/badge'
@@ -89,6 +89,11 @@ function Settings() {
   async function removeMember(email: string) {
     if (!(await confirmDialog(t.settings.removeConfirm(email, band.name), t.common.remove))) return
     await bandOp('removeMember', band.slug, { email })
+    await router.invalidate()
+  }
+
+  async function setCore(email: string, core: boolean) {
+    await bandOp('setCore', band.slug, { email, core })
     await router.invalidate()
   }
 
@@ -344,10 +349,24 @@ function Settings() {
               {band.storage.limitBytes !== null && (
                 <p className="text-sm text-muted-foreground">{t.settings.storage(formatBytes(band.storage.usedBytes), formatBytes(band.storage.limitBytes))}</p>
               )}
-              <h3 className="mb-0 text-sm font-medium">{t.settings.members}</h3>
+              <div>
+                <h3 className="mb-0 text-sm font-medium">{t.settings.members}</h3>
+                <p className="text-sm text-muted-foreground">{t.settings.coreHint}</p>
+              </div>
               <ul aria-label={t.settings.members} className="divide-y rounded-lg border">
                 {members.map((m) => (
                   <li key={m.email} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="-ml-1.5"
+                      disabled={!online}
+                      aria-pressed={m.core}
+                      aria-label={(m.core ? t.settings.unmakeCore : t.settings.makeCore)(m.name || m.email)}
+                      onClick={() => setCore(m.email, !m.core)}
+                    >
+                      <Star aria-hidden className={m.core ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'} />
+                    </Button>
                     <span className="min-w-0 flex-1 truncate">{m.name || m.email}</span>
                     <Badge variant={m.role === 'member' ? 'secondary' : 'outline'}>{t.role[m.role]}</Badge>
                     {online && m.email !== me?.email && (

@@ -25,7 +25,7 @@ export type EventFormData = {
   /** Non-cancelled, non-archived events, for the same-date warning */
   events: { slug: string; title: string; date: string; bookingStatus: NonNullable<EventFields['bookingStatus']> }[]
   /** Band members and readers, to put on the event */
-  people: { id: string; name: string; email: string; role: string }[]
+  people: { id: string; name: string; email: string; role: string; core?: boolean }[]
   /** Every tag on the band's events, for suggestions */
   tags: string[]
 }
@@ -84,7 +84,8 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
   const sameDate = data.events.filter((e) => e.date === date && e.slug !== initial.slug)
   const [startTime, setStartTime] = useState(initial.startTime?.slice(0, 5) ?? '')
   const [endTime, setEndTime] = useState(initial.endTime?.slice(0, 5) ?? '')
-  const [people, setPeople] = useState(() => new Set<string>())
+  // Core people start ticked on a new event.
+  const [people, setPeople] = useState(() => new Set(withParticipants ? data.people.filter((p) => p.core).map((p) => p.id) : []))
   // Band people with an event in another band, or on holiday, on this date. Offline they just stay empty.
   const [busyIds, setBusyIds] = useState<{ elsewhere: string[]; away: string[] }>({ elsewhere: [], away: [] })
   const { elsewhere, away } = busyIds

@@ -293,7 +293,7 @@ const feedbackOps = {
 const memberOps = {
   listMembers: bandOp('member', z.object({}), ({ tx, bandId }) =>
     tx
-      .select({ email: users.email, name: users.name, role: memberships.role })
+      .select({ email: users.email, name: users.name, role: memberships.role, core: memberships.core })
       .from(memberships)
       .innerJoin(users, eq(users.id, memberships.userId))
       .where(and(eq(memberships.bandId, bandId), isNull(memberships.archivedAt)))
@@ -328,7 +328,19 @@ const memberOps = {
     if (user.id === userId) throw new Error('cannotRemoveYourself')
     const [row] = await tx
       .update(memberships)
-      .set({ archivedAt: new Date() })
+      .set({ archivedAt: new Date(), core: false })
+      .where(and(eq(memberships.bandId, bandId), eq(memberships.userId, user.id), isNull(memberships.archivedAt)))
+      .returning({ userId: memberships.userId })
+    if (!row) throw new NotFound()
+  }),
+
+  /** Core people are ticked as participants on new events by default. */
+  setCore: bandOp('member', z.object({ email: z.string().trim().toLowerCase(), core: z.boolean() }), async ({ tx, bandId }, { email, core }) => {
+    const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email))
+    if (!user) throw new NotFound()
+    const [row] = await tx
+      .update(memberships)
+      .set({ core })
       .where(and(eq(memberships.bandId, bandId), eq(memberships.userId, user.id), isNull(memberships.archivedAt)))
       .returning({ userId: memberships.userId })
     if (!row) throw new NotFound()
@@ -751,7 +763,7 @@ async function resolveRefs(tx: Tx, bandId: string, fields: z.output<typeof event
 /** The band's members and readers: who can be a participant. */
 const bandPeople = (tx: Tx, bandId: string) =>
   tx
-    .select({ id: users.id, name: users.name, email: users.email, role: memberships.role })
+    .select({ id: users.id, name: users.name, email: users.email, role: memberships.role, core: memberships.core })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.bandId, bandId), isNull(memberships.archivedAt)))
@@ -1635,6 +1647,7 @@ async function describe(tx: Tx, t: Dict, rows: Change[]) {
       else if (!before || (before.archived_at && !after.archived_at)) lines.push(h.addedPerson(roleOf(after), who))
       else if (after.archived_at && !before.archived_at) lines.push(h.removedMember(who))
       else if (before.role !== after.role) lines.push(h.changedRole(who, roleOf(before), roleOf(after)))
+      else if (before.core !== after.core) lines.push((after.core ? h.madeCore : h.unmadeCore)(who))
     }
     for (const { row, added } of listed)
       lines.push((added ? h.addedToEvent : h.removedFromEvent)(email(row.user_id as string), requestEvent(row.event_id)))
@@ -1693,9 +1706,9 @@ async function diff(tx: Tx, t: Dict, rows: Change[]): Promise<Diff[]> {
   const requestEvent = await requestEvents(tx, t, rows)
   const enums: Record<string, object> = { role: t.role, booking_status: t.booking, payment_status: t.payment, answer: t.answer }
   const show = (k: string, v: unknown) => {
-    if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '–'
+    if (v == null || v === '' || v === false || (Array.isArray(v) && !v.length)) return '–'
     if (refs.includes(k)) return name(v)
-    if (k === 'archived_at') return h.yes
+    if (k === 'archived_at' || v === true) return h.yes
     if (k === 'duration_sec') return formatDuration(v as number)
     if (enums[k]) return label(enums[k], String(v))
     return Array.isArray(v) ? v.join(', ') : String(v)
@@ -1733,7 +1746,7 @@ async function diff(tx: Tx, t: Dict, rows: Change[]): Promise<Diff[]> {
       }
     } else if (c.tableName === 'memberships') {
       const what = h.member(name(r.user_id))
-      for (const k of ['role', 'archived_at']) {
+      for (const k of ['role', 'core', 'archived_at']) {
         const from = show(k, before?.[k])
         const to = show(k, after?.[k])
         if (from !== to) out.push({ what, field: human(t, k), from, to })

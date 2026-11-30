@@ -148,6 +148,13 @@
       "when": 1796039442688,
       "tag": "0020_my_song_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796046140531,
+      "tag": "0021_core_members",
+      "breakpoints": true
     }
   ]
 }

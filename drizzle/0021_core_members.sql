@@ -1,0 +1,1 @@
+ALTER TABLE "memberships" ADD COLUMN "core" boolean DEFAULT false NOT NULL;
