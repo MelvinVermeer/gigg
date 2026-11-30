@@ -77,6 +77,9 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
     (initial.contacts ?? []).map((c) => ({ key: c.id, id: c.id, name: contacts.find((x) => x.id === c.id)?.label ?? c.name })),
   )
   const [contactText, setContactText] = useState('')
+  // After the first contact the search hides behind a + button; most events have one.
+  const [addingContact, setAddingContact] = useState(false)
+  const showContactSearch = picked.length === 0 || addingContact
   const [date, setDate] = useState(initial.date ?? '')
   const sameDate = data.events.filter((e) => e.date === date && e.slug !== initial.slug)
   const [startTime, setStartTime] = useState(initial.startTime?.slice(0, 5) ?? '')
@@ -114,11 +117,13 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
   function addContact(c: (typeof contacts)[number]) {
     setPicked((p) => (p.some((x) => x.id === c.id) ? p : [...p, { key: c.id, id: c.id, name: c.label }]))
     setContactText('')
+    setAddingContact(false)
   }
 
   function addNewContact(text: string) {
     setPicked((p) => [...p, { key: `new${nextKey++}`, name: text.trim() }])
     setContactText('')
+    setAddingContact(false)
   }
 
   // Lowercase, like the server stores them.
@@ -229,8 +234,22 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
         </Field>
       )}
 
-      <fieldset className="grid gap-3 rounded-lg border p-4">
-        <legend className="px-1 text-sm font-medium">{t.common.contacts}</legend>
+      <div className="grid gap-2">
+        <div className="flex items-center gap-2">
+          <Label>{picked.length > 1 ? t.common.contacts : t.history.entityTitle.contact}</Label>
+          {!showContactSearch && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="ml-auto"
+              aria-label={t.eventForm.addContact}
+              onClick={() => setAddingContact(true)}
+            >
+              <Plus />
+            </Button>
+          )}
+        </div>
         {suggested.length > 0 && (
           <p className="suggestion flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {t.eventForm.lastTimeAt(venue!.name, suggested.map((id) => contactById(id).label).join(', '))}{' '}
@@ -258,7 +277,7 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
                   </Button>
                 </span>
                 {!c.id && (
-                  <span className="grid gap-2 sm:grid-cols-2">
+                  <span className="grid gap-2 border-l-2 pl-4 sm:grid-cols-2">
                     <Input
                       aria-label={t.eventForm.phoneFor(c.name)}
                       placeholder={t.eventForm.phoneOptional}
@@ -279,21 +298,30 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
             ))}
           </ul>
         )}
-        <Combobox
-          label={t.eventForm.addContact}
-          value={contactText}
-          onValueChange={setContactText}
-          placeholder={t.eventForm.contactPlaceholder}
-          options={[
-            ...contacts
-              .filter((c) => !picked.some((p) => p.id === c.id) && matches(c.label, contactText))
-              .map((c) => ({ value: c.id, label: c.label, onSelect: () => addContact(c) })),
-            ...(contacts.some((c) => c.label.toLowerCase() === contactText.trim().toLowerCase())
-              ? []
-              : [{ value: '+', label: <><Plus aria-hidden /> {t.eventForm.newContact(contactText.trim())}</>, onSelect: () => addNewContact(contactText) }]),
-          ]}
-        />
-      </fieldset>
+        {showContactSearch && (
+          // An empty search hides again on Escape or leaving it; typed text keeps it open.
+          <div
+            onBlur={() => !contactText.trim() && setAddingContact(false)}
+            onKeyDown={(e) => e.key === 'Escape' && !contactText.trim() && setAddingContact(false)}
+          >
+            <Combobox
+              label={t.eventForm.addContact}
+              autoFocus={addingContact}
+              value={contactText}
+              onValueChange={setContactText}
+              placeholder={t.eventForm.contactPlaceholder}
+              options={[
+                ...contacts
+                  .filter((c) => !picked.some((p) => p.id === c.id) && matches(c.label, contactText))
+                  .map((c) => ({ value: c.id, label: c.label, onSelect: () => addContact(c) })),
+                ...(contacts.some((c) => c.label.toLowerCase() === contactText.trim().toLowerCase())
+                  ? []
+                  : [{ value: '+', label: <><Plus aria-hidden /> {t.eventForm.newContact(contactText.trim())}</>, onSelect: () => addNewContact(contactText) }]),
+              ]}
+            />
+          </div>
+        )}
+      </div>
 
       {withParticipants && (
         <div className="grid gap-2">
