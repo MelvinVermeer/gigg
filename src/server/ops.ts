@@ -1,7 +1,7 @@
 // Band data operations as plain functions: (db, userId, bandSlug, input) → result.
 // Server functions (fns.ts) are thin wrappers around these, so everything here is testable without HTTP.
 import { createHash, randomBytes } from 'node:crypto'
-import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, getTableColumns, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { formatDuration } from '#/lib/duration'
@@ -42,6 +42,7 @@ import {
   setlists,
   sets,
   shownFields,
+  mySongNotes,
   slugRedirects,
   songFields as songFieldsTable,
   songs,
@@ -384,6 +385,23 @@ async function customValues(tx: Tx, bandId: string, input: Record<string, string
   return Object.fromEntries([...kept, ...given])
 }
 
+/** My notes on a song: left out = unchanged, empty = deleted. */
+const myNotes = optText(10_000).optional()
+
+/** The viewer's own notes on `songs.id` (null when none), as a select column. */
+const myNotesOf = (userId: string) =>
+  sql<string | null>`(select ${mySongNotes.notes} from ${mySongNotes} where ${mySongNotes.songId} = ${songs.id} and ${mySongNotes.userId} = ${userId})`
+
+async function saveMyNotes(tx: Tx, bandId: string, userId: string, songId: string, notes: string | null | undefined) {
+  if (notes === undefined) return
+  const mine = and(eq(mySongNotes.userId, userId), eq(mySongNotes.songId, songId))
+  if (!notes) return void (await tx.delete(mySongNotes).where(mine))
+  await tx
+    .insert(mySongNotes)
+    .values({ bandId, userId, songId, notes })
+    .onConflictDoUpdate({ target: [mySongNotes.userId, mySongNotes.songId], set: { notes } })
+}
+
 const songOps = {
   listSongs: bandOp('reader', z.object({ archived: z.boolean().default(false) }), ({ tx, bandId }, { archived }) =>
     tx
@@ -402,9 +420,9 @@ const songOps = {
   ),
 
   /** A song by slug. An old slug (song was renamed) returns `{ moved: true, slug }` instead. */
-  getSong: bandOp('reader', bySlug, async ({ tx, bandId }, { slug }) => {
+  getSong: bandOp('reader', bySlug, async ({ tx, bandId, userId }, { slug }) => {
     const [song] = await tx
-      .select()
+      .select({ ...getTableColumns(songs), myNotes: myNotesOf(userId) })
       .from(songs)
       .where(and(eq(songs.bandId, bandId), eq(songs.slug, slug)))
     if (song) return { moved: false as const, song, files: await filesOf(tx, 'song', song.id) }
@@ -413,18 +431,19 @@ const songOps = {
     throw new NotFound()
   }),
 
-  createSong: bandOp('member', songFields, async ({ tx, bandId }, fields) => {
+  createSong: bandOp('member', songFields.extend({ myNotes }), async ({ tx, bandId, userId }, { myNotes, ...fields }) => {
     const slug = await freeSlug(tx, songs, bandId, numbered(slugify(fields.title)))
     const custom = await customValues(tx, bandId, fields.custom)
     const [song] = await tx
       .insert(songs)
       .values({ bandId, slug, ...fields, custom })
       .returning()
+    await saveMyNotes(tx, bandId, userId, song.id, myNotes)
     return song
   }),
 
   /** Update a song. A new title gets a new slug; the old one keeps working as a redirect. */
-  updateSong: bandOp('member', bySlug.extend({ fields: songFields }), async ({ tx, bandId }, { slug, fields }) => {
+  updateSong: bandOp('member', bySlug.extend({ fields: songFields, myNotes }), async ({ tx, bandId, userId }, { slug, fields, myNotes }) => {
     const old = await rowBySlug(tx, songs, bandId, slug)
     const newSlug =
       slugify(fields.title) === slugify(old.title)
@@ -438,6 +457,7 @@ const songOps = {
       .set({ ...fields, custom, slug: newSlug })
       .where(eq(songs.id, old.id))
       .returning()
+    await saveMyNotes(tx, bandId, userId, old.id, myNotes)
     return song
   }),
 
@@ -1153,8 +1173,8 @@ async function assertOwnSongs(tx: Tx, bandId: string, ids: string[]) {
   if (found.length !== unique.length) throw new NotFound()
 }
 
-// Everything a setlist can show (page, show mode, print, Excel; see lib/song-fields.ts).
-const songSummary = {
+// Everything a setlist can show (page, show mode, print, Excel; see lib/song-fields.ts), with the viewer's own notes.
+const songSummary = (userId: string) => ({
   id: songs.id,
   slug: songs.slug,
   title: songs.title,
@@ -1165,7 +1185,8 @@ const songSummary = {
   notes: songs.notes,
   lyrics: songs.lyrics, // lyrics show mode, offline too
   custom: songs.custom,
-}
+  myNotes: myNotesOf(userId),
+})
 
 async function eventBySlug(tx: Tx, bandId: string, slug: string) {
   const [ev] = await tx
@@ -1177,7 +1198,7 @@ async function eventBySlug(tx: Tx, bandId: string, slug: string) {
 }
 
 /** A setlist's sets, each with its songs in order. */
-async function readSets(tx: Tx, setlistId: string | undefined) {
+async function readSets(tx: Tx, userId: string, setlistId: string | undefined) {
   if (!setlistId) return []
   const setRows = await tx
     .select({ id: sets.id, name: sets.name })
@@ -1186,7 +1207,7 @@ async function readSets(tx: Tx, setlistId: string | undefined) {
     .orderBy(asc(sets.position))
   if (!setRows.length) return []
   const items = await tx
-    .select({ setId: setItems.setId, ...songSummary })
+    .select({ setId: setItems.setId, ...songSummary(userId) })
     .from(setItems)
     .innerJoin(songs, eq(songs.id, setItems.songId))
     .where(
@@ -1259,13 +1280,13 @@ async function writeSets(tx: Tx, bandId: string, setlistId: string, input: { nam
 }
 
 /** Copy setlist `from`'s sets into setlist `to`, replacing what's there. */
-async function copySets(tx: Tx, bandId: string, to: string, from: string) {
+async function copySets(tx: Tx, bandId: string, userId: string, to: string, from: string) {
   await setlistById(tx, bandId, from)
-  const source = await readSets(tx, from)
+  const source = await readSets(tx, userId, from)
   await writeSets(tx, bandId, to, source.map((s) => ({ name: s.name, songIds: s.songs.map((song) => song.id) })))
 }
 
-async function readBlocks(tx: Tx, bandId: string, archived: boolean) {
+async function readBlocks(tx: Tx, bandId: string, userId: string, archived: boolean) {
   const blockRows = await tx
     .select({ id: blocks.id, name: blocks.name, archivedAt: blocks.archivedAt })
     .from(blocks)
@@ -1273,7 +1294,7 @@ async function readBlocks(tx: Tx, bandId: string, archived: boolean) {
     .orderBy(sql`${blocks.archivedAt} is not null`, asc(blocks.name))
   const items = blockRows.length
     ? await tx
-        .select({ blockId: blockSongs.blockId, ...songSummary })
+        .select({ blockId: blockSongs.blockId, ...songSummary(userId) })
         .from(blockSongs)
         .innerJoin(songs, eq(songs.id, blockSongs.songId))
         .where(
@@ -1291,9 +1312,9 @@ async function readBlocks(tx: Tx, bandId: string, archived: boolean) {
 }
 
 /** Songs that can be added to a set or block (not archived). */
-const repertoire = (tx: Tx, bandId: string) =>
+const repertoire = (tx: Tx, bandId: string, userId: string) =>
   tx
-    .select(songSummary)
+    .select(songSummary(userId))
     .from(songs)
     .where(and(eq(songs.bandId, bandId), isNull(songs.archivedAt)))
     .orderBy(asc(songs.title))
@@ -1320,10 +1341,10 @@ async function songSheets(tx: Tx, bandId: string) {
 }
 
 /** Everything the setlist builder needs besides the sets: repertoire, blocks, audio and sheets. */
-async function builderData(tx: Tx, bandId: string) {
+async function builderData(tx: Tx, bandId: string, userId: string) {
   return {
-    songs: await repertoire(tx, bandId),
-    blocks: await readBlocks(tx, bandId, false),
+    songs: await repertoire(tx, bandId, userId),
+    blocks: await readBlocks(tx, bandId, userId, false),
     audio: await songAudio(tx, bandId),
     sheets: await songSheets(tx, bandId),
   }
@@ -1349,7 +1370,7 @@ async function targetId(tx: Tx, bandId: string, target: z.output<typeof setlistT
 
 const setlistOps = {
   /** An event's setlist plus what the builder needs. */
-  getSetlist: bandOp('reader', z.object({ event: z.string() }), async ({ tx, bandId }, { event }) => {
+  getSetlist: bandOp('reader', z.object({ event: z.string() }), async ({ tx, bandId, userId }, { event }) => {
     const ev = await eventBySlug(tx, bandId, event)
     const [own] = await tx.select({ id: setlists.id }).from(setlists).where(eq(setlists.eventId, ev.id))
     const standard = ev.setlistId ? await setlistById(tx, bandId, ev.setlistId) : null
@@ -1358,8 +1379,8 @@ const setlistOps = {
       event: ev,
       standard: standard && { id: standard.id, name: standard.name },
       standards,
-      sets: await readSets(tx, standard?.id ?? own?.id),
-      ...(await builderData(tx, bandId)),
+      sets: await readSets(tx, userId, standard?.id ?? own?.id),
+      ...(await builderData(tx, bandId, userId)),
     }
   }),
 
@@ -1369,11 +1390,11 @@ const setlistOps = {
   }),
 
   /** Switch to a custom setlist: a copy of the standard in use, or what the event already had. */
-  useCustomSetlist: bandOp('member', z.object({ event: z.string() }), async ({ tx, bandId }, { event }) => {
+  useCustomSetlist: bandOp('member', z.object({ event: z.string() }), async ({ tx, bandId, userId }, { event }) => {
     const ev = await eventBySlug(tx, bandId, event)
     const source = ev.setlistId
     await linkStandard(tx, bandId, ev.id, null)
-    if (source) await copySets(tx, bandId, await eventSetlistId(tx, bandId, ev), source)
+    if (source) await copySets(tx, bandId, userId, await eventSetlistId(tx, bandId, ev), source)
   }),
 
   /** Standalone setlists (not tied to an event): templates to start events from. */
@@ -1392,10 +1413,10 @@ const setlistOps = {
   ),
 
   /** A standalone setlist plus what the builder needs. */
-  getStandaloneSetlist: bandOp('reader', byId, async ({ tx, bandId }, { id }) => {
+  getStandaloneSetlist: bandOp('reader', byId, async ({ tx, bandId, userId }, { id }) => {
     const setlist = await setlistById(tx, bandId, id)
     if (setlist.eventId) throw new NotFound()
-    return { setlist, sets: await readSets(tx, id), ...(await builderData(tx, bandId)) }
+    return { setlist, sets: await readSets(tx, userId, id), ...(await builderData(tx, bandId, userId)) }
   }),
 
   createSetlist: bandOp('member', z.object({ name: z.string().trim().min(1).max(60) }), async ({ tx, bandId }, { name }) => {
@@ -1422,9 +1443,9 @@ const setlistOps = {
     await writeSets(tx, bandId, await targetId(tx, bandId, input), input.sets)
   }),
 
-  listBlocks: bandOp('reader', z.object({ archived: z.boolean().default(false) }), async ({ tx, bandId }, { archived }) => ({
-    blocks: await readBlocks(tx, bandId, archived),
-    songs: await repertoire(tx, bandId),
+  listBlocks: bandOp('reader', z.object({ archived: z.boolean().default(false) }), async ({ tx, bandId, userId }, { archived }) => ({
+    blocks: await readBlocks(tx, bandId, userId, archived),
+    songs: await repertoire(tx, bandId, userId),
   })),
 
   /** Create (no id) or update a block: a reusable run of songs, copied into sets when used. */
@@ -2242,7 +2263,7 @@ export async function deleteBandForever(db: Db, slug: string) {
       .where(and(eq(bands.slug, slug), isNotNull(bands.archivedAt)))
     if (!band) throw new NotFound()
     // Children before parents (foreign keys).
-    for (const table of [calendarFeeds, shownFields, songFieldsTable, eventPeople, availabilityResponses, availabilityRequests, files, feedback, setItems, sets, setlists, blockSongs, blocks, eventContacts, events, contacts, venues, songs, slugRedirects, memberships])
+    for (const table of [calendarFeeds, shownFields, mySongNotes, songFieldsTable, eventPeople, availabilityResponses, availabilityRequests, files, feedback, setItems, sets, setlists, blockSongs, blocks, eventContacts, events, contacts, venues, songs, slugRedirects, memberships])
       await tx.delete(table).where(eq(table.bandId, band.id))
     await tx.delete(slugRedirects).where(and(eq(slugRedirects.type, 'band'), eq(slugRedirects.entityId, band.id)))
     await tx.delete(bands).where(eq(bands.id, band.id))

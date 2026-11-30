@@ -119,6 +119,19 @@ export const shownFields = pgTable(
   (t) => [primaryKey({ columns: [t.bandId, t.userId] })],
 )
 
+// Personal song notes ("My notes": gear, effects, …), only ever shown to their writer. Empty = no row.
+// Kept when the song is archived or the person leaves. Not audited: the history would show them to the band.
+export const mySongNotes = pgTable(
+  'my_song_notes',
+  {
+    bandId: bandId(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    songId: uuid('song_id').notNull().references(() => songs.id),
+    notes: text('notes').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.songId] })],
+)
+
 // Venues & contacts -------------------------------------------------------
 
 export const venues = pgTable(

@@ -13,7 +13,7 @@ import { applyDrop } from '#/lib/drop'
 import { onHandlePointerDown, onRowPointerDown, preventScrollWhileDragging } from '#/lib/song-drag'
 import type { OnDrop } from '#/lib/song-drag'
 import { cn } from '#/lib/utils'
-import { defaultShown, inlineText } from '#/lib/song-fields'
+import { defaultShown, inlineText, notesText } from '#/lib/song-fields'
 
 export type SongRef = {
   id: string
@@ -24,6 +24,7 @@ export type SongRef = {
   bpm?: number | null
   tuning?: string | null
   notes?: string | null
+  myNotes?: string | null
   custom?: Record<string, string>
 }
 
@@ -127,7 +128,7 @@ export function SongListEditor({ band, label, songs, repertoire, blocks = [], ed
                 </Link>
                 {duplicates.includes(s.id) && <span className="duplicate text-xs font-normal text-amber-700 dark:text-amber-400"> ⚠️ {t.songList.duplicate}</span>}
                 {inlineText(s, fields, ['durationSec']) && <span className="text-xs font-normal text-muted-foreground"> {inlineText(s, fields, ['durationSec'])}</span>}
-                {fields.includes('notes') && s.notes && <span className="block text-xs font-normal whitespace-pre-wrap text-muted-foreground">{s.notes}</span>}
+                {notesText(s, fields) && <span className="block text-xs font-normal whitespace-pre-wrap text-muted-foreground">{notesText(s, fields)}</span>}
               </span>
               <span className="text-right text-muted-foreground tabular-nums">{fields.includes('durationSec') && formatDuration(s.durationSec)}</span>
               {editable ? (

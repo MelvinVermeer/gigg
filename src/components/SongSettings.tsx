@@ -9,7 +9,7 @@ import { Separator } from '#/components/ui/separator'
 import { SongImport, downloadSongsCsv } from '#/components/SongImport'
 import { bandOp } from '#/server/fns'
 import { errorText, useT } from '#/lib/i18n'
-import { columns, fieldName, fixedFields, outputs, playOutputs } from '#/lib/song-fields'
+import { allFields, columns, fieldName, outputs, playOutputs } from '#/lib/song-fields'
 import type { CustomField, Output, Shown } from '#/lib/song-fields'
 
 type Field = { id: string; name: string; archivedAt: Date | string | null }
@@ -145,7 +145,7 @@ export function ShownFieldsCard({ band, custom, shown, online }: { band: { slug:
   const queue = useRef(Promise.resolve())
   const [error, setError] = useState('')
   const c = t.common
-  const rows = ['number', ...fixedFields, ...custom.map((f) => f.id), 'notes', 'play']
+  const rows = allFields(custom)
   const nameOf = (f: string) => fieldName(t, f, custom)
 
   function toggle(output: Output, field: string, on: boolean) {

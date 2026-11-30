@@ -12,7 +12,7 @@ import type { Sheet } from '#/lib/show-files'
 import { pdfStep } from '#/lib/show-nav'
 import { small, stageFontMm } from '#/lib/stage'
 import { useT } from '#/lib/i18n'
-import { inlineText, useShownFields } from '#/lib/song-fields'
+import { inlineText, notesText, useShownFields } from '#/lib/song-fields'
 import type { SongValues } from '#/lib/song-fields'
 
 type Set = { name: string; songs: (SongValues & { id?: string; lyrics?: string | null })[] }
@@ -93,7 +93,6 @@ export function ShowMode({ title, sets, back, lyrics = false, sheets = {} }: { t
   const track = useRef<HTMLDivElement>(null)
   const t = useT()
   const { cols } = useShownFields('show')
-  const notes = cols.includes('notes')
   // Lyrics mode: one song per screen, straight across sets.
   const songs = sets.flatMap((set) => set.songs.map((song, j) => ({ set, song, j, sheets: (song.id && sheets[song.id]) || [] })))
   const pages = lyrics ? songs.length : sets.length
@@ -241,7 +240,7 @@ export function ShowMode({ title, sets, back, lyrics = false, sheets = {} }: { t
                   <li key={j}>
                     {song.title}
                     {inlineText(song, cols) && <small className="text-[0.5em] font-normal text-muted-foreground"> {inlineText(song, cols)}</small>}
-                    {notes && song.notes && <span className="block text-[max(0.4em,0.9rem)] font-normal whitespace-pre-wrap text-muted-foreground">{song.notes}</span>}
+                    {notesText(song, cols) && <span className="block text-[max(0.4em,0.9rem)] font-normal whitespace-pre-wrap text-muted-foreground">{notesText(song, cols)}</span>}
                   </li>
                 ))}
               </ol>
@@ -257,7 +256,6 @@ export function ShowMode({ title, sets, back, lyrics = false, sheets = {} }: { t
 /** Stage-floor setlist: one page per set, big titles only. Hidden on screen; window.print() prints only this (styles.css). */
 export function StagePrint({ title, sets }: { title: string; sets: Set[] }) {
   const { cols } = useShownFields('print')
-  const notes = cols.includes('notes')
   // Portal to <body> so the print stylesheet can hide everything else; after mount, since there's no document on the server.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
@@ -271,7 +269,7 @@ export function StagePrint({ title, sets }: { title: string; sets: Set[] }) {
           </header>
           <ol
             className={`mt-[4mm] leading-[1.15] font-bold whitespace-nowrap ${cols.includes('number') ? 'list-decimal pl-[1.6em]' : 'list-none pl-0'}`}
-            style={{ fontSize: `${stageFontMm(set.songs.map((s) => ({ title: s.title, extra: inlineText(s, cols), notes: notes ? (s.notes ?? '') : '' })))}mm` }}
+            style={{ fontSize: `${stageFontMm(set.songs.map((s) => ({ title: s.title, extra: inlineText(s, cols), notes: notesText(s, cols) })))}mm` }}
           >
             {set.songs.map((song, j) => (
               <li key={j}>
@@ -282,9 +280,9 @@ export function StagePrint({ title, sets }: { title: string; sets: Set[] }) {
                     {inlineText(song, cols)}
                   </small>
                 )}
-                {notes && song.notes && (
+                {notesText(song, cols) && (
                   <span className="block font-normal whitespace-pre-wrap text-muted-foreground" style={{ fontSize: `${small}em` }}>
-                    {song.notes}
+                    {notesText(song, cols)}
                   </span>
                 )}
               </li>
