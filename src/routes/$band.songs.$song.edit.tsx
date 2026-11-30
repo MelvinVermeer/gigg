@@ -49,8 +49,8 @@ function EditSong() {
         initial={song}
         customFields={songFields}
         submitLabel={t.common.save}
-        onSubmit={async (fields) => {
-          const saved = await bandOp('updateSong', band, { slug: song.slug, fields })
+        onSubmit={async (fields, myNotes) => {
+          const saved = await bandOp('updateSong', band, { slug: song.slug, fields, myNotes })
           await navigate({ to: '/$band/songs/$song', params: { band, song: saved.slug } })
         }}
       />

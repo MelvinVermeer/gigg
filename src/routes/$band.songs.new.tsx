@@ -18,8 +18,8 @@ function NewSong() {
       <SongForm
         customFields={songFields}
         submitLabel={t.songs.add}
-        onSubmit={async (fields) => {
-          const song = await bandOp('createSong', band, fields)
+        onSubmit={async (fields, myNotes) => {
+          const song = await bandOp('createSong', band, { ...fields, myNotes })
           await navigate({ to: '/$band/songs/$song', params: { band, song: song.slug } })
         }}
       />

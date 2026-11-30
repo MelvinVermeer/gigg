@@ -67,10 +67,19 @@ function Song() {
                 <dd className="[overflow-wrap:anywhere]">{song.custom[f.id] || '–'}</dd>
               </Fragment>
             ))}
+            {/* Tags: hidden until there's a use for them.
             <dt className="text-muted-foreground">{t.common.tags}</dt>
-            <dd>{song.tags.length ? song.tags.join(', ') : '–'}</dd>
+            <dd>{song.tags.length ? song.tags.join(', ') : '–'}</dd> */}
           </dl>
           {song.notes && <Markdown className="notes mt-4 border-t pt-4 text-sm">{song.notes}</Markdown>}
+          {song.myNotes && (
+            <section className="my-notes mt-4 border-t pt-4">
+              <h2 className="mb-2 text-base">
+                {t.common.myNotes} <span className="text-sm font-normal text-muted-foreground">· {t.common.onlyYou}</span>
+              </h2>
+              <Markdown className="text-sm">{song.myNotes}</Markdown>
+            </section>
+          )}
           {song.lyrics && (
             <section className="mt-4 border-t pt-4">
               <h2 className="mb-2 text-base">{t.common.lyrics}</h2>

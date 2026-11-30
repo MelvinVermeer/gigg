@@ -213,12 +213,32 @@ describe('song fields', () => {
   it('shown fields: defaults until you pick, per person', async () => {
     const t = await testDb()
     const before = (await bandOps.getBand(t.db, t.reader, t.band, {})).shown
-    expect(before).toEqual({ page: ['number', 'key', 'durationSec', 'play'], show: ['number', 'key', 'notes'], print: ['number', 'key'], excel: ['number', 'key', 'bpm', 'tuning', 'durationSec'] })
+    expect(before).toEqual({ page: ['number', 'key', 'durationSec', 'play'], show: ['number', 'key', 'notes', 'myNotes'], print: ['number', 'key'], excel: ['number', 'key', 'bpm', 'tuning', 'durationSec'] })
     const mine = { page: ['bpm'], show: [], print: ['key', 'notes'], excel: ['key'] }
     await bandOps.setShownFields(t.db, t.reader, t.band, mine)
     await bandOps.setShownFields(t.db, t.reader, t.band, { ...mine, show: ['tuning'] })
     expect((await bandOps.getBand(t.db, t.reader, t.band, {})).shown).toEqual({ ...mine, show: ['tuning'] })
     expect((await bandOps.getBand(t.db, t.member, t.band, {})).shown).toEqual(before)
+  })
+
+  it('my notes: only for their writer; left out keeps them, empty deletes them', async () => {
+    const t = await testDb()
+    const song = { title: 'Closer' }
+    await bandOps.updateSong(t.db, t.member, t.band, { slug: 'closer', fields: song, myNotes: ' fuzz on, capo 2 ' })
+    const [closer] = (await bandOps.listSongs(t.db, t.member, t.band, {})).filter((s) => s.slug === 'closer')
+    await bandOps.saveSetlist(t.db, t.member, t.band, { event: 'summer-party', sets: [{ name: 'Set 1', songIds: [closer.id] }] })
+    const mine = async (user: string) => ({
+      song: (await bandOps.getSong(t.db, user, t.band, { slug: 'closer' })) as { song: { myNotes: string | null } },
+      setlist: (await bandOps.getSetlist(t.db, user, t.band, { event: 'summer-party' })).sets[0].songs[0].myNotes,
+    })
+    expect(await mine(t.member)).toMatchObject({ song: { song: { myNotes: 'fuzz on, capo 2' } }, setlist: 'fuzz on, capo 2' })
+    expect(await mine(t.reader)).toMatchObject({ song: { song: { myNotes: null } }, setlist: null })
+    await bandOps.updateSong(t.db, t.member, t.band, { slug: 'closer', fields: song })
+    expect((await mine(t.member)).setlist).toBe('fuzz on, capo 2')
+    await bandOps.updateSong(t.db, t.member, t.band, { slug: 'closer', fields: song, myNotes: '' })
+    expect((await mine(t.member)).setlist).toBeNull()
+    const created = await bandOps.createSong(t.db, t.member, t.band, { title: 'New one', myNotes: 'wah' })
+    expect(await bandOps.getSong(t.db, t.member, t.band, { slug: created.slug })).toMatchObject({ song: { myNotes: 'wah' } })
   })
 
   it('setlists carry every field a view can show', async () => {
@@ -705,7 +725,7 @@ describe('audit trail', () => {
 
   it('is attached to every table except auth internals', async () => {
     const t = await testDb()
-    const notAudited = ['changes', 'sessions', 'accounts', 'verifications', 'passkeys', 'calendar_feeds', 'shown_fields', 'push_subscriptions', 'holidays'] // feeds: history would show the secret token; shown fields, push devices, holidays: personal, not band data
+    const notAudited = ['changes', 'sessions', 'accounts', 'verifications', 'passkeys', 'calendar_feeds', 'shown_fields', 'push_subscriptions', 'holidays', 'my_song_notes'] // feeds: history would show the secret token; shown fields, push devices, holidays: personal, not band data; my song notes: private
     const { rows } = (await t.db.execute(sql`
       select table_name from information_schema.tables
       where table_schema = 'public' and table_type = 'BASE TABLE'

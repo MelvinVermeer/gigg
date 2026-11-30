@@ -141,6 +141,13 @@
       "when": 1796036619553,
       "tag": "0019_holidays",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796039442688,
+      "tag": "0020_my_song_notes",
+      "breakpoints": true
     }
   ]
 }

@@ -43,8 +43,12 @@ test.describe('member', () => {
     await page.getByLabel('Duration').fill('3:45')
     await page.getByLabel('Key').fill('Am')
     await page.getByLabel('BPM').fill('120')
-    await page.getByLabel(/Tags/).fill('ballad, cover')
-    await page.getByLabel('Notes').fill('Capo **2**\nslow intro\n\n- [ ] new strings\n\n<b id="raw">raw</b>')
+    await expect(page.getByLabel(/Tags/)).toHaveCount(0) // hidden for now
+    await page.getByRole('textbox', { name: 'Band notes' }).fill('Capo **2**\nslow intro\n\n- [ ] new strings\n\n<b id="raw">raw</b>')
+    // My notes share the box with band notes: switch to them.
+    await page.getByRole('radio', { name: 'My notes' }).click()
+    await expect(page.getByRole('textbox', { name: 'Band notes' })).toBeHidden()
+    await page.getByRole('textbox', { name: 'My notes' }).fill('Fuzz on, **capo 2**')
     await page.getByLabel('Lyrics').fill('**Verse**\nFirst line\nSecond line')
     await page.getByRole('button', { name: 'Add song' }).click()
 
@@ -53,7 +57,8 @@ test.describe('member', () => {
     await expect(page.getByRole('heading', { name: 'Lyrics' })).toBeVisible()
     await expect(page.locator('.lyrics p')).toHaveText('Verse\nFirst line\nSecond line', { useInnerText: true })
     await expect(page.locator('.fields')).toContainText('3:45')
-    await expect(page.locator('.fields')).toContainText('ballad, cover')
+    await expect(page.locator('.my-notes')).toContainText('My notes · Only visible to you')
+    await expect(page.locator('.my-notes strong')).toHaveText('capo 2')
     // Notes render as markdown; single line breaks stay, raw HTML doesn't render.
     const notes = page.locator('.notes')
     await expect(notes.locator('strong')).toHaveText('2')
@@ -64,6 +69,8 @@ test.describe('member', () => {
 
     // Rename: new URL, and the old one still leads to the song.
     await page.getByRole('link', { name: 'Edit' }).click()
+    await page.getByRole('radio', { name: 'My notes' }).click()
+    await expect(page.getByRole('textbox', { name: 'My notes' })).toHaveValue('Fuzz on, **capo 2**')
     await page.getByLabel('Title').fill(`${title} (live)`)
     await page.getByRole('button', { name: 'Save' }).first().click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${title} (live)`)
