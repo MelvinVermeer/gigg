@@ -175,6 +175,23 @@ describe('song import', () => {
 
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 
+describe('hidden event tags', () => {
+  it('hides and shows tags band-wide, lowercase and once each; history says so', async () => {
+    const t = await testDb()
+    await bandOps.createEvent(t.db, t.member, t.band, { title: 'Practice', date: day(5), tags: ['Rehearsal'] })
+    expect(await bandOps.listEventTags(t.db, t.reader, t.band, {})).toContain('rehearsal')
+    await bandOps.setTagHidden(t.db, t.member, t.band, { tag: ' Rehearsal ', hidden: true })
+    await bandOps.setTagHidden(t.db, t.member, t.band, { tag: 'rehearsal', hidden: true })
+    await bandOps.setTagHidden(t.db, t.member, t.band, { tag: 'private', hidden: true })
+    expect((await bandOps.getBand(t.db, t.reader, t.band, {})).hiddenEventTags).toEqual(['private', 'rehearsal'])
+    await bandOps.setTagHidden(t.db, t.member, t.band, { tag: 'private', hidden: false })
+    expect((await bandOps.getBand(t.db, t.reader, t.band, {})).hiddenEventTags).toEqual(['rehearsal'])
+    const [latest, , previous] = await bandOps.listChanges(t.db, t.reader, t.band, {})
+    expect(latest.lines).toEqual(['Events tagged “private” show on the events list again'])
+    expect(previous.lines).toEqual(['Events tagged “rehearsal” are now hidden from the events list by default'])
+  })
+})
+
 describe('song fields', () => {
   it('adds, renames and archives; names are unique ignoring case and not a fixed field', async () => {
     const t = await testDb()

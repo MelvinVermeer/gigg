@@ -22,6 +22,7 @@ import { useOnline } from '#/lib/online'
 import { formatBytes } from '#/lib/utils'
 import { confirmDialog } from '#/components/ConfirmDialog'
 import { ShownFieldsCard, SongFieldsCard } from '#/components/SongSettings'
+import { EventTagsCard } from '#/components/EventTagSettings'
 
 export const Route = createFileRoute('/$band/settings/')({
   // Readers can't list members.
@@ -29,6 +30,7 @@ export const Route = createFileRoute('/$band/settings/')({
     members: (await bandOp('getBand', params.band, {})).role === 'member' ? await bandOp('listMembers', params.band, {}) : [],
     feed: await bandOp('calendarFeed', params.band, {}),
     songFields: await bandOp('listSongFields', params.band, {}),
+    eventTags: await bandOp('listEventTags', params.band, {}),
     notifications: await getNotifications(),
     holidays: await getHolidays(),
   }),
@@ -44,7 +46,7 @@ const themes = [
 ] as const
 
 function Settings() {
-  const { members, feed, songFields, notifications, holidays } = Route.useLoaderData()
+  const { members, feed, songFields, eventTags, notifications, holidays } = Route.useLoaderData()
   const router = useRouter()
   const { user: me, locale } = rootRoute.useLoaderData()
   const t = useT()
@@ -322,6 +324,7 @@ function Settings() {
           </CardContent>
         </Card>
 
+        <EventTagsCard band={band} tags={eventTags} hidden={band.hiddenEventTags} canEdit={band.role === 'member' && online} />
         <SongFieldsCard band={band} fields={songFields} canEdit={band.role === 'member' && online} />
         {/* Remount when the band's fields change, so a new or renamed one shows up. */}
         <ShownFieldsCard key={band.songFields.map((f) => f.id).join()} band={band} custom={band.songFields} shown={band.shown} online={online} />

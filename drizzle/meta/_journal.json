@@ -155,6 +155,13 @@
       "when": 1796046140531,
       "tag": "0021_core_members",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796212167285,
+      "tag": "0022_hidden_event_tags",
+      "breakpoints": true
     }
   ]
 }

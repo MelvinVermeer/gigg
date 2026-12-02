@@ -1,0 +1,1 @@
+ALTER TABLE "bands" ADD COLUMN "hidden_event_tags" text[] DEFAULT '{}' NOT NULL;

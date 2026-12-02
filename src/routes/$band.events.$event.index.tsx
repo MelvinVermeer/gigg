@@ -111,7 +111,21 @@ function Event() {
             {event.tags.length > 0 && (
               <>
                 <dt className="text-muted-foreground">{t.common.tags}</dt>
-                <dd>{event.tags.join(', ')}</dd>
+                {/* Hidden tags as badges, like in the list: they're why the event is off it by default. */}
+                <dd className="flex flex-wrap items-center gap-x-1 gap-y-1">
+                  {event.tags.map((tag, i) =>
+                    band.hiddenEventTags.includes(tag) ? (
+                      <Badge key={tag} variant="outline">
+                        {tag}
+                      </Badge>
+                    ) : (
+                      <span key={tag}>
+                        {tag}
+                        {i < event.tags.length - 1 && ','}
+                      </span>
+                    ),
+                  )}
+                </dd>
               </>
             )}
             <dt className="text-muted-foreground">{t.common.setlist}</dt>

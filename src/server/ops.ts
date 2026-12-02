@@ -841,6 +841,16 @@ async function onHoliday(tx: Tx, bandId: string, date: string) {
   return rows.map((r) => r.id)
 }
 
+/** Every tag used on the band's events (archived ones too), alphabetically: tag suggestions and Settings. */
+async function eventTags(tx: Tx, bandId: string) {
+  const rows = await tx
+    .selectDistinct({ tag: sql<string>`unnest(${events.tags})` })
+    .from(events)
+    .where(eq(events.bandId, bandId))
+    .orderBy(sql`1`)
+  return rows.map((r) => r.tag)
+}
+
 const eventOps = {
   /**
    * Upcoming (today and later, soonest first), past (latest first) or archived: every status and everyone's,
@@ -981,20 +991,13 @@ const eventOps = {
       .from(events)
       .where(and(eq(events.bandId, bandId), isNull(events.archivedAt), ne(events.bookingStatus, 'cancelled')))
 
-    // Every tag used on the band's events (archived ones too), for the tag suggestions.
-    const tagRows = await tx
-      .selectDistinct({ tag: sql<string>`unnest(${events.tags})` })
-      .from(events)
-      .where(eq(events.bandId, bandId))
-      .orderBy(sql`1`)
-
     return {
       venues: venueRows,
       contacts: contactRows,
       lastContactsByVenue,
       events: dated,
       people: await bandPeople(tx, bandId),
-      tags: tagRows.map((r) => r.tag),
+      tags: await eventTags(tx, bandId),
     }
   }),
 
@@ -1032,6 +1035,20 @@ const eventOps = {
     await setEventContacts(tx, bandId, event.id, contactIds)
     await setEventPeople(ctx, event.id, people)
     return event
+  }),
+
+  listEventTags: bandOp('reader', z.object({}), ({ tx, bandId }) => eventTags(tx, bandId)),
+
+  /** Leave events with this tag off the events list by default (band-wide), or show them again. */
+  setTagHidden: bandOp('member', z.object({ tag: z.string().trim().toLowerCase().min(1).max(40), hidden: z.boolean() }), async ({ tx, bandId }, { tag, hidden }) => {
+    await tx
+      .update(bands)
+      .set({
+        hiddenEventTags: hidden
+          ? sql`(select array_agg(distinct x order by x) from unnest(array_append(${bands.hiddenEventTags}, ${tag}::text)) x)`
+          : sql`array_remove(${bands.hiddenEventTags}, ${tag}::text)`,
+      })
+      .where(eq(bands.id, bandId))
   }),
 
   archiveEvent: bandOp('member', bySlug, async ({ tx, bandId }, { slug }) => {
@@ -1609,7 +1626,12 @@ async function describe(tx: Tx, t: Dict, rows: Change[]) {
     const after = c.after as Row | null
     const r = (after ?? before)!
     const entity = entities[c.tableName]
-    if (c.tableName === 'memberships') people.push({ userId: r.user_id as string, before, after })
+    if (c.tableName === 'bands') {
+      const was = (before?.hidden_event_tags ?? []) as string[]
+      const now = (after?.hidden_event_tags ?? []) as string[]
+      for (const tag of now.filter((x) => !was.includes(x))) lines.push(h.hidTag(tag))
+      for (const tag of was.filter((x) => !now.includes(x))) lines.push(h.unhidTag(tag))
+    } else if (c.tableName === 'memberships') people.push({ userId: r.user_id as string, before, after })
     else if (c.tableName === 'availability_requests') {
       const event = requestEvent(r.id)
       if (c.action === 'insert') lines.push(h.askedAvailability(event))
@@ -2134,7 +2156,7 @@ export async function deleteHoliday(db: Db, userId: string, id: string) {
 export const bandOps = {
   getBand: bandOp('reader', z.object({}), async ({ tx, bandId, userId, role }) => {
     const [band] = await tx
-      .select({ slug: bands.slug, name: bands.name })
+      .select({ slug: bands.slug, name: bands.name, hiddenEventTags: bands.hiddenEventTags })
       .from(bands)
       .where(eq(bands.id, bandId))
     // Every band page can show songs, so the custom fields and your shown fields come along.

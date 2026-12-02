@@ -36,6 +36,8 @@ export const bands = pgTable('bands', {
   slug: text('slug').notNull().unique(),
   name: text('name').notNull(),
   timeZone: text('time_zone').notNull().default('Europe/Amsterdam'), // hidden setting, see data-model.md
+  // Event tags (lowercase) whose events the events list leaves out until asked ("rehearsal").
+  hiddenEventTags: text('hidden_event_tags').array().notNull().default(sql`'{}'`),
   createdAt: createdAt(),
   archivedAt: archivedAt(),
 })

@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { Link, useParams } from '@tanstack/react-router'
+import { Link, getRouteApi, useParams } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Combobox } from '#/components/Combobox'
 import { Participants } from '#/components/Participants'
@@ -61,6 +61,8 @@ const bookingStatuses = ['lead', 'option', 'confirmed', 'cancelled'] as const
 const paymentStatuses = ['open', 'invoiced', 'paid', 'free'] as const
 
 let nextKey = 0
+
+const bandRoute = getRouteApi('/$band')
 
 const matches = (label: string, text: string) => label.toLowerCase().includes(text.trim().toLowerCase())
 
@@ -145,6 +147,9 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
     setTagText(parts.at(-1)!)
   }
   const tagQuery = tagText.trim().toLowerCase()
+  // Tags that keep this event off the events list: say so, or people look for it there after saving.
+  const { hiddenEventTags } = bandRoute.useLoaderData()
+  const hiddenOn = [...new Set([...tags, tagQuery])].filter((x) => hiddenEventTags.includes(x))
 
   const update = (key: string, patch: Partial<Picked>) =>
     setPicked((p) => p.map((c) => (c.key === key ? { ...c, ...patch } : c)))
@@ -410,6 +415,11 @@ export function EventForm({ data, initial = {}, submitLabel, id, withParticipant
               : [{ value: '+', label: <><Plus aria-hidden /> {t.eventForm.newTag(tagQuery)}</>, onSelect: () => addTags(tagQuery) }]),
           ]}
         />
+        {hiddenOn.length > 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t.eventForm.hiddenTags(hiddenOn.join(', '))}
+          </p>
+        )}
       </div>
       <Field label={t.common.notes} hint={t.eventForm.notesHint}>
         <Textarea name="notes" rows={6} maxLength={10_000} defaultValue={initial.notes ?? ''} />
